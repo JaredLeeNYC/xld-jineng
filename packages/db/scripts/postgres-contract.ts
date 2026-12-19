@@ -270,10 +270,8 @@ try {
   });
   const auditService = createAuditService(createPostgresAuditRepository(contractPool));
   const mesSyncApiKey = randomBytes(32).toString("hex");
-  const lihuaMesPhotoApiKey = randomBytes(32).toString("hex");
   const app = createApp({
     mesSyncApiKey,
-    lihuaMesPhotoApiKey,
     authService,
     organizationService,
     skillService,
@@ -431,7 +429,13 @@ try {
     if (!condition) throw new Error(`员工照片合同失败：${label}`);
   };
   photoAssert((await photoRequest("GET", changedCookie)).status === 404, "旧员工默认无照片");
-  const mesPhoto = (employeeNo: string, key = lihuaMesPhotoApiKey) =>
+  const matrixRead = await app.handle(
+    new Request("http://localhost/api/mes/v1/skill-matrix", {
+      headers: { authorization: `Bearer ${mesSyncApiKey}` },
+    }),
+  );
+  photoAssert(matrixRead.status === 200, "同一同步密钥可读取技能矩阵和员工照片");
+  const mesPhoto = (employeeNo: string, key = mesSyncApiKey) =>
     app.handle(
       new Request(`http://localhost/api/mes/v1/employees/${employeeNo}/photo`, {
         headers: key ? { authorization: `Bearer ${key}` } : { cookie: photoHrCookie },
@@ -464,10 +468,10 @@ try {
     "上传返回版本 URL",
   );
   const readPhoto = await photoRequest("GET", changedCookie, undefined, uploadedBody.data.photoUrl);
-  for (const key of ["", mesSyncApiKey]) {
+  for (const key of ["", randomBytes(32).toString("hex")]) {
     photoAssert(
       (await mesPhoto("E0001", key)).status === 401,
-      "个人会话和矩阵密钥不能读取 MES 照片",
+      "个人会话和错误密钥不能读取 MES 照片",
     );
   }
   const mesRead = await mesPhoto("e0001");

@@ -177,7 +177,6 @@ type AppDependencies = {
   readinessProbe?: ReadinessProbe;
   secureCookie?: boolean;
   mesSyncApiKey?: string;
-  lihuaMesPhotoApiKey?: string;
 };
 
 const organizationActor = async (
@@ -267,7 +266,6 @@ export const createApp = ({
   readinessProbe = defaultReadinessProbe,
   secureCookie = false,
   mesSyncApiKey,
-  lihuaMesPhotoApiKey,
 }: AppDependencies = {}) =>
   new Elysia()
     .use(
@@ -1644,18 +1642,13 @@ export const createApp = ({
       "/api/mes/v1/employees/:employeeNo/photo",
       async ({ params, request, set }) => {
         set.headers["cache-control"] = "private, no-store";
-        if (
-          !lihuaMesPhotoApiKey ||
-          lihuaMesPhotoApiKey.length < 32 ||
-          lihuaMesPhotoApiKey === mesSyncApiKey ||
-          !organizationService
-        ) {
+        if (!mesSyncApiKey || mesSyncApiKey.length < 32 || !organizationService) {
           set.status = 503;
           return failure("MES_PHOTO_DISABLED", "MES 照片接口未启用");
         }
-        if (!mesKeyMatches(request, lihuaMesPhotoApiKey)) {
+        if (!mesKeyMatches(request, mesSyncApiKey)) {
           set.status = 401;
-          return failure("UNAUTHORIZED", "MES 照片凭据无效");
+          return failure("UNAUTHORIZED", "MES 同步凭据无效");
         }
         const result = await organizationService.getMesEmployeePhoto(params.employeeNo);
         if (!result.ok) {

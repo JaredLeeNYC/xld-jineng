@@ -13,13 +13,11 @@ const hrSession = {
 };
 
 describe("organization HTTP API", () => {
-  test("MES photos stay disabled without a separate key of at least 32 characters", async () => {
-    const mesSyncApiKey = crypto.randomUUID();
-    for (const lihuaMesPhotoApiKey of [undefined, "x".repeat(31), mesSyncApiKey]) {
+  test("MES photos stay disabled without a sync key of at least 32 characters", async () => {
+    for (const mesSyncApiKey of [undefined, "x".repeat(31)]) {
       const app = createApp({
         organizationService: {},
         mesSyncApiKey,
-        lihuaMesPhotoApiKey,
       } as never);
       const response = await app.handle(
         new Request("http://localhost/api/mes/v1/employees/E0001/photo"),
