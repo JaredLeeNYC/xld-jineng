@@ -269,7 +269,11 @@ try {
     now: () => new Date(),
   });
   const auditService = createAuditService(createPostgresAuditRepository(contractPool));
+  const mesSyncApiKey = randomBytes(32).toString("hex");
+  const lihuaMesPhotoApiKey = randomBytes(32).toString("hex");
   const app = createApp({
+    mesSyncApiKey,
+    lihuaMesPhotoApiKey,
     authService,
     organizationService,
     skillService,
@@ -427,6 +431,19 @@ try {
     if (!condition) throw new Error(`员工照片合同失败：${label}`);
   };
   photoAssert((await photoRequest("GET", changedCookie)).status === 404, "旧员工默认无照片");
+  const mesPhoto = (employeeNo: string, key = lihuaMesPhotoApiKey) =>
+    app.handle(
+      new Request(`http://localhost/api/mes/v1/employees/${employeeNo}/photo`, {
+        headers: key ? { authorization: `Bearer ${key}` } : { cookie: photoHrCookie },
+      }),
+    );
+  for (const number of ["E0001", "UNKNOWN"]) {
+    const missing = await mesPhoto(number);
+    photoAssert(
+      missing.status === 404 && (await missing.json()).error.code === "PHOTO_NOT_FOUND",
+      "无照片和未知工号统一返回 404",
+    );
+  }
   photoAssert((await photoRequest("PUT", changedCookie, pngFile())).status === 403, "员工不得上传");
   for (const file of [
     new File(["<svg/>"], "a.svg", { type: "image/svg+xml" }),
@@ -447,6 +464,23 @@ try {
     "上传返回版本 URL",
   );
   const readPhoto = await photoRequest("GET", changedCookie, undefined, uploadedBody.data.photoUrl);
+  for (const key of ["", mesSyncApiKey]) {
+    photoAssert(
+      (await mesPhoto("E0001", key)).status === 401,
+      "个人会话和矩阵密钥不能读取 MES 照片",
+    );
+  }
+  const mesRead = await mesPhoto("e0001");
+  photoAssert(
+    mesRead.status === 200 &&
+      mesRead.headers.get("content-type") === "image/png" &&
+      mesRead.headers.get("cache-control") === "private, no-store" &&
+      Buffer.from(await mesRead.arrayBuffer()).equals(pngBytes),
+    "MES 可按工号读取尚无技能要求的员工照片",
+  );
+  await contractPool.query("update employees set active=false where id=$1", [photoEmployeeId]);
+  photoAssert((await mesPhoto("E0001")).status === 404, "停用员工照片不可见");
+  await contractPool.query("update employees set active=true where id=$1", [photoEmployeeId]);
   photoAssert(
     readPhoto.status === 200 && Buffer.from(await readPhoto.arrayBuffer()).equals(pngBytes),
     "本人读取原始二进制",

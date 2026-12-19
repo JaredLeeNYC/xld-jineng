@@ -19,3 +19,14 @@ MES 系统集成中心只读拉取技能矩阵，做法与 TPM 给 MES 的同步
 - `GET /api/mes/v1/skill-matrix`，请求头 `Authorization: Bearer <MES_SYNC_API_KEY>`，返回 `{ ok: true, data: SkillMatrixCell[] }`：全厂在岗员工 × 当前岗位每项有效技能要求，字段与 `/api/skill-matrix` 相同，不按账号收窄。
 - `MES_SYNC_API_KEY` 配在 `server.env`，MES 侧 `MES_SKILLS_API_KEY` 用同一个值；未配置或短于 32 位时接口返回 503，key 不对返回 401。只读，不写业务数据。
 - 轮换：先换本系统并重启，再换 MES；两次之间 MES 拉取记 401 失败。
+
+## 利华 MES 车间看板读取照片（#536）
+
+仅在确认数据库只含利华员工后，在该实例的 `server.env` 配置独立随机密钥 `LIHUA_MES_PHOTO_API_KEY` 并重启。员工表没有公司字段，授权范围是整个实例的在岗员工。混合账套不得开启。仅向利华 MES 后端分发密钥，禁止放入浏览器或 URL。
+
+MES 后端先校验看板访问权限和利华员工匹配关系，再通过 HTTPS 请求 `GET /api/mes/v1/employees/:employeeNo/photo`，请求头为 `Authorization: Bearer <LIHUA_MES_PHOTO_API_KEY>`。工号按字符串编码为单个路径段，保留前导零。技能矩阵按工号直接查询员工档案，不依赖岗位或技能要求，不校验 MES 内部匹配记录。
+
+- 200：返回 JPEG、PNG 或 WebP 原始图片，按 `Content-Type` 展示，禁止共享缓存。
+- 404：工号不存在、员工已停用或没有照片，统一显示默认头像。
+- 401：未提供有效的照片密钥。个人登录和矩阵同步密钥均不适用。
+- 503：未配置照片密钥、少于 32 位、与矩阵同步密钥相同或组织服务不可用。

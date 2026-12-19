@@ -177,6 +177,7 @@ type AppDependencies = {
   readinessProbe?: ReadinessProbe;
   secureCookie?: boolean;
   mesSyncApiKey?: string;
+  lihuaMesPhotoApiKey?: string;
 };
 
 const organizationActor = async (
@@ -215,8 +216,16 @@ const defaultReadinessProbe: ReadinessProbe = async () => ({
   message: "数据库就绪检查尚未配置",
 });
 
-/** MES 只读拉取用的共享 key：未配置或短于 32 位时接口关闭。 */
-const mesSyncKeyMatches = (request: Request, key: string) => {
+const employeePhotoResponse = (photo: { bytes: Buffer; mime: string }) =>
+  new Response(new Uint8Array(photo.bytes), {
+    headers: {
+      "content-type": photo.mime,
+      "cache-control": "private, no-store",
+      "x-content-type-options": "nosniff",
+    },
+  });
+
+const mesKeyMatches = (request: Request, key: string) => {
   const token = /^Bearer\s+(.+)$/i.exec(request.headers.get("authorization")?.trim() ?? "")?.[1];
   const digest = (value: string) => createHash("sha256").update(value).digest();
   return Boolean(token) && timingSafeEqual(digest(token ?? ""), digest(key));
@@ -258,6 +267,7 @@ export const createApp = ({
   readinessProbe = defaultReadinessProbe,
   secureCookie = false,
   mesSyncApiKey,
+  lihuaMesPhotoApiKey,
 }: AppDependencies = {}) =>
   new Elysia()
     .use(
@@ -924,13 +934,7 @@ export const createApp = ({
           set.status = result.error.status;
           return failure(result.error.code, result.error.message);
         }
-        return new Response(new Uint8Array(result.data.bytes), {
-          headers: {
-            "content-type": result.data.mime,
-            "cache-control": "private, no-store",
-            "x-content-type-options": "nosniff",
-          },
-        });
+        return employeePhotoResponse(result.data);
       },
       { params: t.Object({ id: t.String({ format: "uuid" }) }) },
     )
@@ -1622,7 +1626,7 @@ export const createApp = ({
           set.status = 503;
           return failure("MES_SYNC_DISABLED", "MES 同步接口未启用");
         }
-        if (!mesSyncKeyMatches(request, mesSyncApiKey)) {
+        if (!mesKeyMatches(request, mesSyncApiKey)) {
           set.status = 401;
           return failure("UNAUTHORIZED", "MES 同步凭据无效");
         }
@@ -1634,6 +1638,35 @@ export const createApp = ({
           tags: ["MES"],
         },
         response: { 200: t.Any(), 401: errorResponse, 503: errorResponse },
+      },
+    )
+    .get(
+      "/api/mes/v1/employees/:employeeNo/photo",
+      async ({ params, request, set }) => {
+        set.headers["cache-control"] = "private, no-store";
+        if (
+          !lihuaMesPhotoApiKey ||
+          lihuaMesPhotoApiKey.length < 32 ||
+          lihuaMesPhotoApiKey === mesSyncApiKey ||
+          !organizationService
+        ) {
+          set.status = 503;
+          return failure("MES_PHOTO_DISABLED", "MES 照片接口未启用");
+        }
+        if (!mesKeyMatches(request, lihuaMesPhotoApiKey)) {
+          set.status = 401;
+          return failure("UNAUTHORIZED", "MES 照片凭据无效");
+        }
+        const result = await organizationService.getMesEmployeePhoto(params.employeeNo);
+        if (!result.ok) {
+          set.status = result.error.status;
+          return failure(result.error.code, result.error.message);
+        }
+        return employeePhotoResponse(result.data);
+      },
+      {
+        params: t.Object({ employeeNo: t.String({ minLength: 1, maxLength: 50 }) }),
+        detail: { summary: "利华 MES 按工号只读获取在岗员工照片", tags: ["MES"] },
       },
     )
     .get(

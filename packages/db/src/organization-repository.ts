@@ -46,6 +46,15 @@ const withTransaction = async <T>(pool: Pool, operation: (client: PoolClient) =>
 };
 
 export const createPostgresOrganizationRepository = (pool: Pool) => ({
+  async getActiveEmployeePhotoByNumber(employeeNumber: string) {
+    return (
+      await pool.query<{ bytes: Buffer; mime: string }>(
+        `select photo_bytes as bytes, photo_mime as mime from employees
+         where employee_number=$1 and active and photo_bytes is not null`,
+        [employeeNumber],
+      )
+    ).rows[0];
+  },
   async getEmployeePhoto(employeeId: string) {
     return (
       await pool.query<{ bytes: Buffer; mime: string }>(

@@ -102,6 +102,7 @@ const app = createApp({
   readinessProbe: database.readinessProbe,
   secureCookie: config.appUrl.startsWith("https://"),
   ...(config.mesSyncApiKey ? { mesSyncApiKey: config.mesSyncApiKey } : {}),
+  ...(config.lihuaMesPhotoApiKey ? { lihuaMesPhotoApiKey: config.lihuaMesPhotoApiKey } : {}),
 }).listen({
   hostname: config.host,
   port: config.port,

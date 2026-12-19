@@ -168,6 +168,14 @@ export const createOrganizationService = (dependencies: {
 }) => {
   const { repository, passwordHash, temporaryPassword, idSource, now } = dependencies;
   return {
+    async getMesEmployeePhoto(employeeNumber: string) {
+      const photo = await repository.getActiveEmployeePhotoByNumber(
+        normalizeBusinessCode(employeeNumber),
+      );
+      return photo
+        ? { ok: true as const, data: photo }
+        : failure("PHOTO_NOT_FOUND", "未找到员工照片", 404);
+    },
     async getEmployeePhoto(actor: SessionView, employeeId: string) {
       const employees = await this.listEmployees(actor);
       if (!employees.ok) return employees;

@@ -18,6 +18,7 @@ const serverConfigSchema = z.object({
   COS_SECRET_ID: z.string().min(1).optional(),
   COS_SECRET_KEY: z.string().min(1).optional(),
   MES_SYNC_API_KEY: z.string().min(1).optional(),
+  LIHUA_MES_PHOTO_API_KEY: z.string().trim().optional(),
 });
 
 export type ServerConfig = {
@@ -33,6 +34,7 @@ export type ServerConfig = {
   cosSecretId?: string;
   cosSecretKey?: string;
   mesSyncApiKey?: string;
+  lihuaMesPhotoApiKey?: string;
 };
 
 export const parseServerConfig = (
@@ -54,6 +56,9 @@ export const parseServerConfig = (
     materialStorageDir: parsed.MATERIAL_STORAGE_DIR,
     materialStorageProvider: parsed.MATERIAL_STORAGE_PROVIDER,
     ...(parsed.MES_SYNC_API_KEY ? { mesSyncApiKey: parsed.MES_SYNC_API_KEY } : {}),
+    ...(parsed.LIHUA_MES_PHOTO_API_KEY
+      ? { lihuaMesPhotoApiKey: parsed.LIHUA_MES_PHOTO_API_KEY }
+      : {}),
     ...(parsed.MATERIAL_STORAGE_PROVIDER === "cos"
       ? {
           cosBucket: parsed.COS_BUCKET!,

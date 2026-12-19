@@ -13,6 +13,25 @@ const hrSession = {
 };
 
 describe("organization HTTP API", () => {
+  test("MES photos stay disabled without a separate key of at least 32 characters", async () => {
+    const mesSyncApiKey = crypto.randomUUID();
+    for (const lihuaMesPhotoApiKey of [undefined, "x".repeat(31), mesSyncApiKey]) {
+      const app = createApp({
+        organizationService: {},
+        mesSyncApiKey,
+        lihuaMesPhotoApiKey,
+      } as never);
+      const response = await app.handle(
+        new Request("http://localhost/api/mes/v1/employees/E0001/photo"),
+      );
+      expect(response.status).toBe(503);
+      expect(await response.json()).toMatchObject({
+        ok: false,
+        error: { code: "MES_PHOTO_DISABLED" },
+      });
+    }
+  });
+
   test("photo endpoints require session and password change and reject URL-only uploads", async () => {
     const path = `http://localhost/api/organization/employees/${hrSession.employeeId}/photo`;
     for (const method of ["GET", "PUT", "DELETE"]) {
