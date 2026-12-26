@@ -48,6 +48,10 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { MaterialPreviewButton } from "./material-preview";
+import {
+  evidenceSelectionNotice,
+  prepareAssessmentEvidence,
+} from "./assessment-evidence";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 
 export type Session = {
@@ -3891,14 +3895,27 @@ export function AssessmentPanel({ session }: { session: Session }) {
             }
             const data = new FormData();
             Object.entries(payload).forEach(([key, value]) => data.set(key, String(value)));
-            if (evidence) data.set("file", evidence);
+            let compressedEvidence = false;
+            if (evidence) {
+              const prepared = await prepareAssessmentEvidence(evidence);
+              if (!prepared.ok) {
+                setNotice(prepared.message);
+                return;
+              }
+              data.set("file", prepared.file);
+              compressedEvidence = prepared.compressed;
+            }
             const response = await request<{ id: string }>("/api/assessments", {
               method: "POST",
               body: data,
             });
             if (!response.result.ok) setNotice(response.result.error.message);
             else {
-              setNotice("评定已保存，待 HR 归档");
+              setNotice(
+                compressedEvidence
+                  ? "评定已保存，待 HR 归档（图片已压缩后上传）"
+                  : "评定已保存，待 HR 归档",
+              );
               setEvidence(undefined);
               await load();
             }
@@ -4019,7 +4036,11 @@ export function AssessmentPanel({ session }: { session: Session }) {
           {!editing && (
             <input
               accept="application/pdf,image/jpeg,image/png,image/webp"
-              onChange={(event) => setEvidence(event.target.files?.[0])}
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                setEvidence(file);
+                setNotice(file ? evidenceSelectionNotice(file) : "");
+              }}
               aria-label="评定证据（可选）"
               type="file"
             />
